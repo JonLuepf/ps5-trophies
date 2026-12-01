@@ -235,8 +235,9 @@
     align-items: center;
   }
   .trophy-row:last-child { border-bottom: none; }
-  .trophy-row.locked { opacity: 0.56; }
+  .trophy-row.locked { opacity: 0.62; }
   .trophy-row.locked .t-icon { filter: grayscale(0.85); }
+  .trophy-row.spoiler-hidden-row { cursor: pointer; }
   .t-icon {
     width: 44px;
     height: 44px;
@@ -245,6 +246,12 @@
     border: 1px solid var(--border);
     flex-shrink: 0;
     object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 1rem;
+    color: #94a3b8;
   }
   .t-body { flex: 1; min-width: 0; }
   .t-name {
@@ -276,16 +283,6 @@
     border: 1px solid rgba(56, 189, 248, 0.25);
   }
   .t-desc { font-size: 0.8rem; color: var(--muted); margin-top: 2px; line-height: 1.35; }
-  .spoiler-mask {
-    filter: blur(5px);
-    user-select: none;
-    cursor: pointer;
-    transition: filter 0.18s;
-  }
-  .spoiler-mask.revealed {
-    filter: none;
-    user-select: auto;
-  }
   .t-progress-wrap {
     margin-top: 6px;
     max-width: 340px;
@@ -453,7 +450,44 @@ function toggleSpoilers() {
 
 function revealSpoiler(key, el) {
   revealedSpoilers.add(key);
-  el.closest('.trophy-row')?.querySelectorAll('.spoiler-mask').forEach(node => node.classList.add('revealed'));
+  const row = el.closest('.trophy-row');
+  if (!row) {
+    render();
+    return;
+  }
+
+  const iconEl = row.querySelector('[data-sp-icon]');
+  if (iconEl && iconEl.dataset.realIcon) {
+    const img = document.createElement('img');
+    img.className = 't-icon';
+    img.src = decodeURIComponent(iconEl.dataset.realIcon);
+    img.onerror = function() { this.style.opacity = '0.15'; };
+    iconEl.replaceWith(img);
+  }
+
+  const gradeEl = row.querySelector('[data-sp-grade]');
+  if (gradeEl && gradeEl.dataset.realGrade) {
+    const gCode = gradeEl.dataset.realGrade;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = gradeIcon(gCode, 'sm');
+    const replacement = tmp.firstElementChild;
+    if (replacement) gradeEl.replaceWith(replacement);
+  }
+
+  const nameEl = row.querySelector('[data-sp-name]');
+  if (nameEl && nameEl.dataset.realName) {
+    nameEl.textContent = decodeURIComponent(nameEl.dataset.realName);
+    delete nameEl.dataset.realName;
+  }
+
+  const descEl = row.querySelector('[data-sp-desc]');
+  if (descEl && descEl.dataset.realDesc) {
+    descEl.textContent = decodeURIComponent(descEl.dataset.realDesc);
+    delete descEl.dataset.realDesc;
+  }
+
+  row.classList.remove('spoiler-hidden-row');
+  row.onclick = null;
 }
 
 function toggleView() {
@@ -622,18 +656,31 @@ function render() {
           const spKey = `${g.npwr}:${t.id}`;
           const hideSpoiler = t.hidden && !t.unlocked && !showSpoilers && !revealedSpoilers.has(spKey);
           const displayName = hideSpoiler ? 'Hidden Trophy' : t.name;
-          const displayDetail = hideSpoiler ? 'Locked hidden trophy — click to reveal spoiler' : t.detail;
+          const displayDetail = hideSpoiler ? 'Locked hidden trophy — click to reveal' : t.detail;
+          const encIcon = hideSpoiler ? encodeURIComponent(t.icon) : '';
+          const encName = hideSpoiler ? encodeURIComponent(t.name) : '';
+          const encDesc = hideSpoiler ? encodeURIComponent(t.detail) : '';
+
+          const iconHtml = hideSpoiler
+            ? `<div class="t-icon" data-sp-icon="1" data-real-icon="${encIcon}">?</div>`
+            : `<img class="t-icon" src="${t.icon}" onerror="this.style.opacity='0.15'">`;
+
+          const gradeHtml = hideSpoiler
+            ? `<span data-sp-grade="1" data-real-grade="${t.type}"></span>`
+            : gradeIcon(t.type, 'sm');
+
           return `
-          <div class="trophy-row ${t.unlocked ? '' : 'locked'}">
-            <img class="t-icon" src="${t.icon}" onerror="this.style.opacity='0.15'">
+          <div class="trophy-row ${t.unlocked ? '' : 'locked'} ${hideSpoiler ? 'spoiler-hidden-row' : ''}"
+               ${hideSpoiler ? `onclick="revealSpoiler('${spKey}', this)"` : ''}>
+            ${iconHtml}
             <div class="t-body">
               <div class="t-name">
-                ${gradeIcon(t.type, 'sm')}
-                <span class="${hideSpoiler ? 'spoiler-mask' : ''}" onclick="${hideSpoiler ? `revealSpoiler('${spKey}', this)` : ''}">${displayName}</span>
+                ${gradeHtml}
+                <span data-sp-name="1" ${hideSpoiler ? `data-real-name="${encName}"` : ''}>${displayName}</span>
                 ${t.hidden ? '<span class="hidden-pill">Hidden</span>' : ''}
                 ${t.progressive ? '<span class="prog-pill">Progressive</span>' : ''}
               </div>
-              <div class="t-desc ${hideSpoiler ? 'spoiler-mask' : ''}" onclick="${hideSpoiler ? `revealSpoiler('${spKey}', this)` : ''}">${displayDetail}</div>
+              <div class="t-desc" data-sp-desc="1" ${hideSpoiler ? `data-real-desc="${encDesc}"` : ''}>${displayDetail}</div>
               ${renderProgressBlock(t)}
               ${t.unlocked && t.timestamp ? `<div class="t-time">Earned ${t.timestamp}</div>` : ''}
             </div>
