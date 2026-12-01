@@ -360,6 +360,7 @@
     <option value="count">Sort: Trophy Count</option>
   </select>
   <button id="spoilerBtn" onclick="toggleSpoilers()" title="Hide or reveal locked hidden trophies">Spoilers: Hidden</button>
+  <button id="removeHiddenBtn" onclick="toggleRemoveHidden()" title="Remove all hidden trophies from lists">Hidden: Kept</button>
   <button id="viewBtn" onclick="toggleView()" title="Switch between List and Grid">Grid View</button>
   <button onclick="toggleAllGames()">Expand / Collapse</button>
 </div>
@@ -371,6 +372,7 @@ const GAMES = [{"npwr": "NPWR20004_00", "title": "Returnal", "cover": "icons/NPW
 const EXTRACTED_GRADES = {};
 
 let showSpoilers = false;
+let removeHidden = false;
 let gridView = false;
 let allExpanded = false;
 const revealedSpoilers = new Set();
@@ -445,6 +447,14 @@ function toggleSpoilers() {
   const btn = document.getElementById('spoilerBtn');
   btn.textContent = showSpoilers ? 'Spoilers: Shown' : 'Spoilers: Hidden';
   btn.classList.toggle('active', showSpoilers);
+  render();
+}
+
+function toggleRemoveHidden() {
+  removeHidden = !removeHidden;
+  const btn = document.getElementById('removeHiddenBtn');
+  btn.textContent = removeHidden ? 'Hidden: Removed' : 'Hidden: Kept';
+  btn.classList.toggle('active', removeHidden);
   render();
 }
 
@@ -546,6 +556,7 @@ function render() {
   const counts = { P: [0, 0], G: [0, 0], S: [0, 0], B: [0, 0] };
   GAMES.forEach(g => {
     g.trophies.forEach(t => {
+      if (removeHidden && t.hidden) return;
       const k = counts[t.type] ? t.type : 'B';
       counts[k][1]++;
       if (t.unlocked) counts[k][0]++;
@@ -575,11 +586,13 @@ function render() {
   `).join('');
 
   let filteredGames = GAMES.filter(g => {
-    const total = g.trophies.length;
-    const is100 = total > 0 && g.unlocked_count === total;
+    const pool = removeHidden ? g.trophies.filter(t => !t.hidden) : g.trophies;
+    const total = pool.length;
+    const unlockedCnt = pool.filter(t => t.unlocked).length;
+    const is100 = total > 0 && unlockedCnt === total;
     if (gameFilter === 'completed' && !is100) return false;
-    if (gameFilter === 'inprogress' && (g.unlocked_count === 0 || is100)) return false;
-    if (gameFilter === 'unplayed' && g.unlocked_count > 0) return false;
+    if (gameFilter === 'inprogress' && (unlockedCnt === 0 || is100)) return false;
+    if (gameFilter === 'unplayed' && unlockedCnt > 0) return false;
     return true;
   });
 
@@ -596,8 +609,9 @@ function render() {
 
   let renderedCount = 0;
   filteredGames.forEach(g => {
+    const baseTrophies = removeHidden ? g.trophies.filter(t => !t.hidden) : g.trophies;
     const titleMatch = q && (g.title.toLowerCase().includes(q) || g.npwr.toLowerCase().includes(q));
-    const matchingTrophies = sortTrophies(g.trophies, g._innerSort || 'default').filter(t => {
+    const matchingTrophies = sortTrophies(baseTrophies, g._innerSort || 'default').filter(t => {
       if (filter === 'unlocked' && !t.unlocked) return false;
       if (filter === 'locked' && t.unlocked) return false;
       if (filter === 'progressive' && !t.progressive) return false;
@@ -612,10 +626,11 @@ function render() {
     if (q && matchingTrophies.length === 0 && !titleMatch) return;
     renderedCount++;
 
-    const pct = g.trophies.length ? Math.round((g.unlocked_count / g.trophies.length) * 100) : 0;
-    const hasPlat = g.trophies.some(t => t.type === 'P' && t.unlocked);
+    const visibleUnlocked = baseTrophies.filter(t => t.unlocked).length;
+    const pct = baseTrophies.length ? Math.round((visibleUnlocked / baseTrophies.length) * 100) : 0;
+    const hasPlat = baseTrophies.some(t => t.type === 'P' && t.unlocked);
     const gCounts = { P: 0, G: 0, S: 0, B: 0 };
-    g.trophies.forEach(t => { if (t.unlocked && gCounts[t.type] !== undefined) gCounts[t.type]++; });
+    baseTrophies.forEach(t => { if (t.unlocked && gCounts[t.type] !== undefined) gCounts[t.type]++; });
 
     const isOpen = q ? true : (allExpanded || openSet.has(g.npwr));
     const card = document.createElement('div');
@@ -638,13 +653,13 @@ function render() {
               <span>${gradeIcon('S')} ${gCounts.S}</span>
               <span>${gradeIcon('B')} ${gCounts.B}</span>
             </div>
-            <span><b>${g.unlocked_count}/${g.trophies.length}</b> (${pct}%)${g.latest_ts ? ' • ' + g.latest_ts : ''}</span>
+            <span><b>${visibleUnlocked}/${baseTrophies.length}</b> (${pct}%)${g.latest_ts ? ' • ' + g.latest_ts : ''}</span>
           </div>
         </div>
       </div>
       <div class="trophy-drawer">
         <div class="drawer-bar">
-          <span>Showing ${matchingTrophies.length} of ${g.trophies.length} trophies</span>
+          <span>Showing ${matchingTrophies.length} of ${baseTrophies.length} trophies</span>
           <select onchange="changeInnerSort('${g.npwr}', this.value)" onclick="event.stopPropagation()">
             <option value="default" ${(g._innerSort||'default')==='default'?'selected':''}>Trophy Order: Default</option>
             <option value="recent" ${(g._innerSort)==='recent'?'selected':''}>Trophy Order: Latest Unlock</option>
